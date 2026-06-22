@@ -7,6 +7,7 @@ from src.baselines import linear_interpolation, optical_flow_interpolation
 from src.rife_inference import rife_interpolation
 from src.metrics import calculate_all_metrics, absolute_error_map
 from src.uncertainty import compute_uncertainty_bundle
+from src.adaptive_roi import compute_adaptive_roi_bundle, save_roi_overlay
 from src.utils import save_gray_image, save_heatmap, save_json, ensure_dir
 from src.netcdf_writer import write_interpolated_netcdf
 
@@ -41,6 +42,7 @@ def run_interpolation_pipeline(
     - Metrics if ground truth is available
     - Uncertainty heatmap
     - Confidence map
+    - Adaptive high-priority ROI maps
     """
 
     print(f"\nCloudFlow-X Pipeline Started: {prefix}")
@@ -228,7 +230,43 @@ def run_interpolation_pipeline(
     )
 
     # ---------------------------------------------------------
-    # 7. Prepare result dictionary
+    # 7. Adaptive high-priority ROI detection
+    # ---------------------------------------------------------
+    print("Computing adaptive high-priority ROI regions...")
+
+    adaptive_roi_bundle = compute_adaptive_roi_bundle(
+        uncertainty_heatmap=uncertainty_bundle["uncertainty_heatmap"],
+        motion_uncertainty=uncertainty_bundle["motion_uncertainty"],
+        edge_uncertainty=uncertainty_bundle["edge_uncertainty"],
+        temporal_change_uncertainty=uncertainty_bundle["temporal_change_uncertainty"],
+        threshold=0.65,
+    )
+
+    priority_map_path = output_dir / f"{prefix}_adaptive_priority_map.png"
+    roi_mask_path = output_dir / f"{prefix}_adaptive_roi_mask.png"
+    roi_overlay_path = output_dir / f"{prefix}_adaptive_roi_overlay.png"
+
+    save_heatmap(
+        adaptive_roi_bundle["priority_map"],
+        priority_map_path,
+        title="Adaptive Priority Map",
+    )
+
+    save_gray_image(
+        adaptive_roi_bundle["roi_mask"],
+        roi_mask_path,
+    )
+
+    reference_output_for_overlay = rife_mid if rife_mid is not None else optical_flow_mid
+
+    save_roi_overlay(
+        base_frame=reference_output_for_overlay,
+        roi_mask=adaptive_roi_bundle["roi_mask"],
+        output_path=roi_overlay_path,
+    )
+
+    # ---------------------------------------------------------
+    # 8. Prepare result dictionary
     # ---------------------------------------------------------
     results = {
         "prefix": prefix,
@@ -240,6 +278,7 @@ def run_interpolation_pipeline(
         },
         "metrics": {},
         "uncertainty_summary": uncertainty_bundle["uncertainty_summary"],
+        "adaptive_roi_summary": adaptive_roi_bundle["adaptive_roi_summary"],
         "output_files": {
             "input_t0": str(input_t0_path),
             "input_t1": str(input_t1_path),
@@ -254,6 +293,9 @@ def run_interpolation_pipeline(
             "temporal_change_uncertainty": str(temporal_change_uncertainty_path),
             "uncertainty_heatmap": str(uncertainty_heatmap_path),
             "confidence_map": str(confidence_map_path),
+            "adaptive_priority_map": str(priority_map_path),
+            "adaptive_roi_mask": str(roi_mask_path),
+            "adaptive_roi_overlay": str(roi_overlay_path),
         },
     }
 
@@ -262,7 +304,7 @@ def run_interpolation_pipeline(
         results["output_files"]["rife_mid_netcdf"] = str(rife_nc_path)
 
     # ---------------------------------------------------------
-    # 8. If ground truth exists, calculate metrics and heatmaps
+    # 9. If ground truth exists, calculate metrics and heatmaps
     # ---------------------------------------------------------
     if ground_truth is not None:
         _, gt_norm, _, gt_stats = prepare_single_frame(
@@ -339,7 +381,7 @@ def run_interpolation_pipeline(
         print("\nNo ground truth provided. Metrics skipped.")
 
     # ---------------------------------------------------------
-    # 9. Save pipeline result JSON
+    # 10. Save pipeline result JSON
     # ---------------------------------------------------------
     result_json_path = output_dir / f"{prefix}_pipeline_results.json"
     save_json(results, result_json_path)
@@ -348,6 +390,14 @@ def run_interpolation_pipeline(
     print("-" * 40)
     for key, value in uncertainty_bundle["uncertainty_summary"].items():
         print(f"{key}: {value:.6f}")
+
+    print("\nAdaptive ROI Summary")
+    print("-" * 40)
+    for key, value in adaptive_roi_bundle["adaptive_roi_summary"].items():
+        if key == "top_regions":
+            print(f"{key}: {len(value)} regions")
+        else:
+            print(f"{key}: {value:.6f}")
 
     print(f"\nPipeline outputs saved in: {output_dir}")
     print(f"Pipeline JSON saved: {result_json_path}")

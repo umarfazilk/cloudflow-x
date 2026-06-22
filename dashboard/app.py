@@ -20,7 +20,6 @@ st.set_page_config(
 
 
 def load_image(path):
-    """Load image safely."""
     path = Path(path)
 
     if not path.exists():
@@ -30,7 +29,6 @@ def load_image(path):
 
 
 def load_json(path):
-    """Load JSON safely."""
     path = Path(path)
 
     if not path.exists():
@@ -41,7 +39,6 @@ def load_json(path):
 
 
 def file_status(path):
-    """Return a clean status string for a file."""
     path = Path(path)
 
     if path.exists():
@@ -52,7 +49,6 @@ def file_status(path):
 
 
 def show_image_card(title, image_path, caption=None):
-    """Display one image card."""
     image = load_image(image_path)
 
     st.subheader(title)
@@ -65,7 +61,6 @@ def show_image_card(title, image_path, caption=None):
 
 
 def load_metrics_dataframe():
-    """Load M6/M9 metrics table."""
     csv_path = REPORT_DIR / "m6_metrics_table.csv"
 
     if csv_path.exists():
@@ -88,7 +83,6 @@ def load_metrics_dataframe():
 
 
 def load_pipeline_results():
-    """Load main pipeline result JSON."""
     results_path = OUTPUT_DIR / "m5_synthetic_pipeline_results.json"
     return load_json(results_path)
 
@@ -96,7 +90,7 @@ def load_pipeline_results():
 def dashboard_header():
     st.title("🛰️ CloudFlow-X")
     st.markdown(
-        "### Satellite Frame Interpolation using Optical Flow, RIFE, NetCDF Output, Metrics and Uncertainty Maps"
+        "### Satellite Frame Interpolation using Optical Flow, RIFE, NetCDF Output, Metrics, Uncertainty and Adaptive ROI"
     )
 
     st.info(
@@ -120,7 +114,7 @@ def page_overview():
 
     st.write(
         "Given two consecutive thermal infrared satellite frames, CloudFlow-X generates "
-        "a scientifically meaningful intermediate frame and also highlights where the output may be uncertain."
+        "a scientifically meaningful intermediate frame, evaluates it, and highlights risky regions."
     )
 
     st.code(
@@ -136,6 +130,7 @@ Output:
   NetCDF output
   Uncertainty heatmap
   Confidence map
+  Adaptive high-priority ROI
         """,
         language="text",
     )
@@ -155,41 +150,17 @@ M7  Streamlit dashboard
 M8  NetCDF output writer
 M9  RIFE deep learning interpolation integration
 M10 Uncertainty and confidence maps
+M11 Adaptive high-priority ROI detection
         """,
         language="text",
     )
 
-    st.markdown("## Current Interpolation Methods")
-
-    col1, col2, col3 = st.columns(3)
-
-    with col1:
-        st.markdown("### Linear")
-        st.write(
-            "Simple average between two frames. Useful as a basic baseline, "
-            "but may blur moving clouds."
-        )
-
-    with col2:
-        st.markdown("### Optical Flow")
-        st.write(
-            "Estimates cloud motion and warps frames toward the middle time. "
-            "Good for structure and motion explanation."
-        )
-
-    with col3:
-        st.markdown("### RIFE")
-        st.write(
-            "Deep learning frame interpolation model. Useful for stronger image interpolation, "
-            "but must be validated carefully for satellite thermal imagery."
-        )
-
-    st.markdown("## Why Uncertainty Matters")
+    st.markdown("## Why This Is More Than Simple RIFE")
 
     st.write(
-        "Frame interpolation can be risky in high-motion weather regions, sharp cloud edges, "
-        "cloud growth, cloud dissipation, cyclones and convective storms. "
-        "CloudFlow-X therefore does not blindly trust one output. It produces confidence and uncertainty maps."
+        "CloudFlow-X does not blindly use one video interpolation model. "
+        "It compares Linear, Optical Flow and RIFE outputs, saves scientific NetCDF files, "
+        "computes uncertainty maps, and identifies high-priority regions for disaster monitoring."
     )
 
 
@@ -418,6 +389,131 @@ def page_uncertainty():
     )
 
 
+def page_adaptive_roi():
+    st.title("Adaptive High-Priority ROI")
+
+    st.write(
+        "This page identifies high-priority regions where interpolation may require extra attention. "
+        "It combines uncertainty, motion, cloud-edge complexity and temporal change."
+    )
+
+    results = load_pipeline_results()
+
+    st.markdown("## Adaptive ROI Visual Outputs")
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        show_image_card(
+            "Adaptive Priority Map",
+            OUTPUT_DIR / "m5_synthetic_adaptive_priority_map.png",
+            "Higher values indicate regions that need more attention",
+        )
+
+    with col2:
+        show_image_card(
+            "Adaptive ROI Overlay",
+            OUTPUT_DIR / "m5_synthetic_adaptive_roi_overlay.png",
+            "High-priority region highlighted over generated frame",
+        )
+
+    st.divider()
+
+    st.markdown("## ROI Binary Mask")
+
+    show_image_card(
+        "Adaptive ROI Mask",
+        OUTPUT_DIR / "m5_synthetic_adaptive_roi_mask.png",
+        "White/red regions represent selected high-priority areas",
+    )
+
+    st.divider()
+
+    st.markdown("## Adaptive ROI Summary")
+
+    if results is None or "adaptive_roi_summary" not in results:
+        st.warning("Adaptive ROI summary missing. Run `python main.py` first.")
+        return
+
+    summary = results["adaptive_roi_summary"]
+
+    col3, col4, col5 = st.columns(3)
+
+    with col3:
+        st.metric(
+            "Mean Priority",
+            f"{summary.get('priority_mean', 0):.3f}",
+        )
+
+    with col4:
+        st.metric(
+            "ROI Area",
+            f"{summary.get('roi_area_percentage', 0):.3f}%",
+        )
+
+    with col5:
+        st.metric(
+            "High-Priority Regions",
+            f"{summary.get('high_priority_region_count', 0)}",
+        )
+
+    st.markdown("## Summary Table")
+
+    summary_rows = []
+
+    for key, value in summary.items():
+        if key == "top_regions":
+            continue
+
+        summary_rows.append(
+            {
+                "metric": key,
+                "value": value,
+            }
+        )
+
+    st.dataframe(pd.DataFrame(summary_rows), use_container_width=True)
+
+    st.markdown("## Top Detected ROI Regions")
+
+    top_regions = summary.get("top_regions", [])
+
+    if len(top_regions) == 0:
+        st.info("No high-priority connected ROI regions detected.")
+    else:
+        region_rows = []
+
+        for region in top_regions:
+            bbox = region.get("bbox", {})
+
+            region_rows.append(
+                {
+                    "region_id": region.get("region_id"),
+                    "area_pixels": region.get("area_pixels"),
+                    "x_min": bbox.get("x_min"),
+                    "y_min": bbox.get("y_min"),
+                    "x_max": bbox.get("x_max"),
+                    "y_max": bbox.get("y_max"),
+                    "mean_priority": region.get("mean_priority"),
+                    "max_priority": region.get("max_priority"),
+                }
+            )
+
+        st.dataframe(pd.DataFrame(region_rows), use_container_width=True)
+
+    st.markdown("## Why This Matters")
+
+    st.success(
+        "Adaptive ROI helps CloudFlow-X move from simple interpolation to decision-support. "
+        "Instead of treating all pixels equally, the system highlights regions where weather motion or uncertainty is important."
+    )
+
+    st.write(
+        "For real satellite usage, these regions can be used to prioritize cyclone bands, "
+        "convective clouds, fire smoke plumes, flood-producing systems or rapidly changing weather cells."
+    )
+
+
 def page_metrics():
     st.title("Evaluation Metrics")
 
@@ -574,8 +670,8 @@ M13 Report, demo video, and submission
 
     st.success(
         "The system now has a complete working baseline + deep learning interpolation pipeline "
-        "with uncertainty and confidence mapping. The next winning differentiators are adaptive "
-        "high-motion ROI and real GOES/INSAT validation."
+        "with uncertainty, confidence mapping and adaptive high-priority ROI detection. "
+        "The next winning step is real GOES/Himawari/INSAT validation."
     )
 
 
@@ -589,6 +685,7 @@ def main():
             "Frame Viewer",
             "Error + Motion",
             "Uncertainty",
+            "Adaptive ROI",
             "Metrics",
             "NetCDF Outputs",
             "Pipeline JSON",
@@ -599,8 +696,8 @@ def main():
     st.sidebar.divider()
 
     st.sidebar.markdown("### Current Progress")
-    st.sidebar.progress(90)
-    st.sidebar.write("M10 uncertainty maps integrated")
+    st.sidebar.progress(94)
+    st.sidebar.write("M11 adaptive ROI integrated")
 
     st.sidebar.markdown("### Current Methods")
     st.sidebar.write("✅ Linear")
@@ -608,6 +705,7 @@ def main():
     st.sidebar.write("✅ RIFE Deep Interpolation")
     st.sidebar.write("✅ Uncertainty Heatmap")
     st.sidebar.write("✅ Confidence Map")
+    st.sidebar.write("✅ Adaptive ROI")
 
     st.sidebar.markdown("### Local Paths")
     st.sidebar.code(f"Outputs: {OUTPUT_DIR}", language="text")
@@ -621,6 +719,8 @@ def main():
         page_error_motion()
     elif page == "Uncertainty":
         page_uncertainty()
+    elif page == "Adaptive ROI":
+        page_adaptive_roi()
     elif page == "Metrics":
         page_metrics()
     elif page == "NetCDF Outputs":
