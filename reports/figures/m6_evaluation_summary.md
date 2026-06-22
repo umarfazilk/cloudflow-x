@@ -4,13 +4,15 @@
 
 - linear_interpolation
 - optical_flow_interpolation
+- rife_deep_interpolation
 
 ## Metrics Table
 
-| method                     |         mse |      rmse |       mae |    psnr |     ssim |   gradient_error |   edge_ssim |
-|:---------------------------|------------:|----------:|----------:|--------:|---------:|-----------------:|------------:|
-| linear_interpolation       | 0.000186695 | 0.0136636 | 0.0107719 | 37.2887 | 0.939299 |        0.0249506 |    0.101384 |
-| optical_flow_interpolation | 0.00017735  | 0.0133173 | 0.010574  | 37.5117 | 0.940866 |        0.0246739 |    0.105275 |
+| method                     |         mse |      rmse |        mae |    psnr |     ssim |   gradient_error |   edge_ssim |
+|:---------------------------|------------:|----------:|-----------:|--------:|---------:|-----------------:|------------:|
+| linear_interpolation       | 0.000186695 | 0.0136636 | 0.0107719  | 37.2887 | 0.939299 |        0.0249506 |   0.101384  |
+| optical_flow_interpolation | 0.00017735  | 0.0133173 | 0.010574   | 37.5117 | 0.940866 |        0.0246739 |   0.105275  |
+| rife_deep_interpolation    | 0.0001125   | 0.0106066 | 0.00842419 | 39.4885 | 0.937448 |        0.0263473 |   0.0885473 |
 
 ## Best Performing Method
 

@@ -4,6 +4,7 @@ import numpy as np
 
 from src.preprocess import prepare_frame_pair, prepare_single_frame
 from src.baselines import linear_interpolation, optical_flow_interpolation
+from src.rife_inference import rife_interpolation
 from src.metrics import calculate_all_metrics, absolute_error_map
 from src.utils import save_gray_image, save_heatmap, save_json, ensure_dir
 from src.netcdf_writer import write_interpolated_netcdf
@@ -16,9 +17,10 @@ def run_interpolation_pipeline(
     output_dir="data/outputs",
     prefix="m5",
     target_size=(256, 256),
+    use_rife=True,
 ):
     """
-    Reusable CloudFlow-X baseline interpolation pipeline.
+    Reusable CloudFlow-X interpolation pipeline.
 
     Inputs:
     - frame0: first satellite frame
@@ -27,10 +29,12 @@ def run_interpolation_pipeline(
     - output_dir: where outputs are saved
     - prefix: filename prefix
     - target_size: resize target for model/demo
+    - use_rife: whether to run RIFE deep learning interpolation
 
     Outputs:
     - Linear interpolation result as PNG and NetCDF
     - Optical-flow interpolation result as PNG and NetCDF
+    - RIFE interpolation result as PNG and NetCDF if enabled
     - Motion magnitude map
     - Error heatmaps if ground truth is available
     - Metrics if ground truth is available
@@ -53,15 +57,19 @@ def run_interpolation_pipeline(
     norm0 = prepared["normalized_frame0"]
     norm1 = prepared["normalized_frame1"]
 
-    # Save input frame previews
-    save_gray_image(norm0, output_dir / f"{prefix}_input_t0.png")
-    save_gray_image(norm1, output_dir / f"{prefix}_input_t1.png")
+    input_t0_path = output_dir / f"{prefix}_input_t0.png"
+    input_t1_path = output_dir / f"{prefix}_input_t1.png"
+
+    save_gray_image(norm0, input_t0_path)
+    save_gray_image(norm1, input_t1_path)
 
     # ---------------------------------------------------------
-    # 2. Run interpolation baselines
+    # 2. Run interpolation methods
     # ---------------------------------------------------------
+    print("\nRunning Linear Interpolation...")
     linear_mid = linear_interpolation(norm0, norm1, alpha=0.5)
 
+    print("Running Optical Flow Interpolation...")
     optical_flow_mid, flow_vectors = optical_flow_interpolation(
         norm0,
         norm1,
@@ -69,20 +77,33 @@ def run_interpolation_pipeline(
         return_flow=True,
     )
 
+    rife_mid = None
+
+    if use_rife:
+        print("Running RIFE Deep Learning Interpolation...")
+        rife_mid = rife_interpolation(norm0, norm1, alpha=0.5)
+    else:
+        print("RIFE interpolation skipped.")
+
     # ---------------------------------------------------------
     # 3. Save generated outputs as PNG
     # ---------------------------------------------------------
     linear_png_path = output_dir / f"{prefix}_linear_mid.png"
     optical_flow_png_path = output_dir / f"{prefix}_optical_flow_mid.png"
+    rife_png_path = output_dir / f"{prefix}_rife_mid.png"
 
     save_gray_image(linear_mid, linear_png_path)
     save_gray_image(optical_flow_mid, optical_flow_png_path)
+
+    if rife_mid is not None:
+        save_gray_image(rife_mid, rife_png_path)
 
     # ---------------------------------------------------------
     # 4. Save generated outputs as NetCDF scientific files
     # ---------------------------------------------------------
     linear_nc_path = output_dir / f"{prefix}_linear_mid.nc"
     optical_flow_nc_path = output_dir / f"{prefix}_optical_flow_mid.nc"
+    rife_nc_path = output_dir / f"{prefix}_rife_mid.nc"
 
     write_interpolated_netcdf(
         output_path=linear_nc_path,
@@ -116,6 +137,23 @@ def run_interpolation_pipeline(
         description="Optical-flow interpolated intermediate thermal infrared frame",
     )
 
+    if rife_mid is not None:
+        write_interpolated_netcdf(
+            output_path=rife_nc_path,
+            interpolated_frame=rife_mid,
+            reference_metadata={
+                "prefix": prefix,
+                "method": "rife_deep_interpolation",
+                "input_frame0_stats": prepared["stats_frame0"],
+                "input_frame1_stats": prepared["stats_frame1"],
+            },
+            variable_name="rife_interpolated_TIR",
+            method_name="rife_deep_interpolation",
+            time_label="tmid",
+            units="normalized_0_to_1",
+            description="RIFE deep learning interpolated intermediate thermal infrared frame",
+        )
+
     # ---------------------------------------------------------
     # 5. Motion magnitude map
     # ---------------------------------------------------------
@@ -135,14 +173,15 @@ def run_interpolation_pipeline(
     results = {
         "prefix": prefix,
         "target_size": list(target_size),
+        "rife_enabled": use_rife,
         "input_stats": {
             "frame0": prepared["stats_frame0"],
             "frame1": prepared["stats_frame1"],
         },
         "metrics": {},
         "output_files": {
-            "input_t0": str(output_dir / f"{prefix}_input_t0.png"),
-            "input_t1": str(output_dir / f"{prefix}_input_t1.png"),
+            "input_t0": str(input_t0_path),
+            "input_t1": str(input_t1_path),
             "linear_mid": str(linear_png_path),
             "optical_flow_mid": str(optical_flow_png_path),
             "linear_mid_netcdf": str(linear_nc_path),
@@ -150,6 +189,10 @@ def run_interpolation_pipeline(
             "motion_magnitude": str(motion_path),
         },
     }
+
+    if rife_mid is not None:
+        results["output_files"]["rife_mid"] = str(rife_png_path)
+        results["output_files"]["rife_mid_netcdf"] = str(rife_nc_path)
 
     # ---------------------------------------------------------
     # 7. If ground truth exists, calculate metrics and heatmaps
@@ -163,6 +206,7 @@ def run_interpolation_pipeline(
         gt_path = output_dir / f"{prefix}_ground_truth_mid.png"
         save_gray_image(gt_norm, gt_path)
 
+        # Error maps
         linear_error = absolute_error_map(linear_mid, gt_norm)
         optical_flow_error = absolute_error_map(optical_flow_mid, gt_norm)
 
@@ -181,16 +225,31 @@ def run_interpolation_pipeline(
             title="Optical Flow Error Heatmap",
         )
 
+        # Metrics
         linear_metrics = calculate_all_metrics(linear_mid, gt_norm)
         optical_flow_metrics = calculate_all_metrics(optical_flow_mid, gt_norm)
-
-        results["ground_truth_stats"] = gt_stats
 
         results["metrics"] = {
             "linear_interpolation": linear_metrics,
             "optical_flow_interpolation": optical_flow_metrics,
         }
 
+        if rife_mid is not None:
+            rife_error = absolute_error_map(rife_mid, gt_norm)
+            rife_error_path = output_dir / f"{prefix}_rife_error_heatmap.png"
+
+            save_heatmap(
+                rife_error,
+                rife_error_path,
+                title="RIFE Error Heatmap",
+            )
+
+            rife_metrics = calculate_all_metrics(rife_mid, gt_norm)
+
+            results["metrics"]["rife_deep_interpolation"] = rife_metrics
+            results["output_files"]["rife_error_heatmap"] = str(rife_error_path)
+
+        results["ground_truth_stats"] = gt_stats
         results["output_files"]["ground_truth_mid"] = str(gt_path)
         results["output_files"]["linear_error_heatmap"] = str(linear_error_path)
         results["output_files"]["optical_flow_error_heatmap"] = str(optical_flow_error_path)
@@ -205,6 +264,12 @@ def run_interpolation_pipeline(
         for key, value in optical_flow_metrics.items():
             print(f"{key}: {value:.6f}")
 
+        if rife_mid is not None:
+            print("\nRIFE Deep Interpolation Metrics")
+            print("-" * 40)
+            for key, value in results["metrics"]["rife_deep_interpolation"].items():
+                print(f"{key}: {value:.6f}")
+
     else:
         print("\nNo ground truth provided. Metrics skipped.")
 
@@ -216,9 +281,14 @@ def run_interpolation_pipeline(
 
     print(f"\nPipeline outputs saved in: {output_dir}")
     print(f"Pipeline JSON saved: {result_json_path}")
-    print("NetCDF outputs saved:")
+
+    print("\nNetCDF outputs saved:")
     print(f"- {linear_nc_path}")
     print(f"- {optical_flow_nc_path}")
-    print("CloudFlow-X Pipeline Completed Successfully")
+
+    if rife_mid is not None:
+        print(f"- {rife_nc_path}")
+
+    print("\nCloudFlow-X Pipeline Completed Successfully")
 
     return results
