@@ -6,6 +6,7 @@ from src.preprocess import prepare_frame_pair, prepare_single_frame
 from src.baselines import linear_interpolation, optical_flow_interpolation
 from src.rife_inference import rife_interpolation
 from src.metrics import calculate_all_metrics, absolute_error_map
+from src.uncertainty import compute_uncertainty_bundle
 from src.utils import save_gray_image, save_heatmap, save_json, ensure_dir
 from src.netcdf_writer import write_interpolated_netcdf
 
@@ -38,6 +39,8 @@ def run_interpolation_pipeline(
     - Motion magnitude map
     - Error heatmaps if ground truth is available
     - Metrics if ground truth is available
+    - Uncertainty heatmap
+    - Confidence map
     """
 
     print(f"\nCloudFlow-X Pipeline Started: {prefix}")
@@ -168,7 +171,64 @@ def run_interpolation_pipeline(
     )
 
     # ---------------------------------------------------------
-    # 6. Prepare result dictionary
+    # 6. Uncertainty and confidence maps
+    # ---------------------------------------------------------
+    print("Computing uncertainty and confidence maps...")
+
+    uncertainty_bundle = compute_uncertainty_bundle(
+        frame0=norm0,
+        frame1=norm1,
+        linear_mid=linear_mid,
+        optical_flow_mid=optical_flow_mid,
+        flow_vectors=flow_vectors,
+        rife_mid=rife_mid,
+    )
+
+    model_disagreement_path = output_dir / f"{prefix}_model_disagreement.png"
+    motion_uncertainty_path = output_dir / f"{prefix}_motion_uncertainty.png"
+    edge_uncertainty_path = output_dir / f"{prefix}_edge_uncertainty.png"
+    temporal_change_uncertainty_path = output_dir / f"{prefix}_temporal_change_uncertainty.png"
+    uncertainty_heatmap_path = output_dir / f"{prefix}_uncertainty_heatmap.png"
+    confidence_map_path = output_dir / f"{prefix}_confidence_map.png"
+
+    save_heatmap(
+        uncertainty_bundle["model_disagreement"],
+        model_disagreement_path,
+        title="Model Disagreement Map",
+    )
+
+    save_heatmap(
+        uncertainty_bundle["motion_uncertainty"],
+        motion_uncertainty_path,
+        title="Motion Uncertainty Map",
+    )
+
+    save_heatmap(
+        uncertainty_bundle["edge_uncertainty"],
+        edge_uncertainty_path,
+        title="Edge Uncertainty Map",
+    )
+
+    save_heatmap(
+        uncertainty_bundle["temporal_change_uncertainty"],
+        temporal_change_uncertainty_path,
+        title="Temporal Change Uncertainty Map",
+    )
+
+    save_heatmap(
+        uncertainty_bundle["uncertainty_heatmap"],
+        uncertainty_heatmap_path,
+        title="Final Uncertainty Heatmap",
+    )
+
+    save_heatmap(
+        uncertainty_bundle["confidence_map"],
+        confidence_map_path,
+        title="Confidence Map",
+    )
+
+    # ---------------------------------------------------------
+    # 7. Prepare result dictionary
     # ---------------------------------------------------------
     results = {
         "prefix": prefix,
@@ -179,6 +239,7 @@ def run_interpolation_pipeline(
             "frame1": prepared["stats_frame1"],
         },
         "metrics": {},
+        "uncertainty_summary": uncertainty_bundle["uncertainty_summary"],
         "output_files": {
             "input_t0": str(input_t0_path),
             "input_t1": str(input_t1_path),
@@ -187,6 +248,12 @@ def run_interpolation_pipeline(
             "linear_mid_netcdf": str(linear_nc_path),
             "optical_flow_mid_netcdf": str(optical_flow_nc_path),
             "motion_magnitude": str(motion_path),
+            "model_disagreement": str(model_disagreement_path),
+            "motion_uncertainty": str(motion_uncertainty_path),
+            "edge_uncertainty": str(edge_uncertainty_path),
+            "temporal_change_uncertainty": str(temporal_change_uncertainty_path),
+            "uncertainty_heatmap": str(uncertainty_heatmap_path),
+            "confidence_map": str(confidence_map_path),
         },
     }
 
@@ -195,7 +262,7 @@ def run_interpolation_pipeline(
         results["output_files"]["rife_mid_netcdf"] = str(rife_nc_path)
 
     # ---------------------------------------------------------
-    # 7. If ground truth exists, calculate metrics and heatmaps
+    # 8. If ground truth exists, calculate metrics and heatmaps
     # ---------------------------------------------------------
     if ground_truth is not None:
         _, gt_norm, _, gt_stats = prepare_single_frame(
@@ -206,7 +273,6 @@ def run_interpolation_pipeline(
         gt_path = output_dir / f"{prefix}_ground_truth_mid.png"
         save_gray_image(gt_norm, gt_path)
 
-        # Error maps
         linear_error = absolute_error_map(linear_mid, gt_norm)
         optical_flow_error = absolute_error_map(optical_flow_mid, gt_norm)
 
@@ -225,7 +291,6 @@ def run_interpolation_pipeline(
             title="Optical Flow Error Heatmap",
         )
 
-        # Metrics
         linear_metrics = calculate_all_metrics(linear_mid, gt_norm)
         optical_flow_metrics = calculate_all_metrics(optical_flow_mid, gt_norm)
 
@@ -274,10 +339,15 @@ def run_interpolation_pipeline(
         print("\nNo ground truth provided. Metrics skipped.")
 
     # ---------------------------------------------------------
-    # 8. Save pipeline result JSON
+    # 9. Save pipeline result JSON
     # ---------------------------------------------------------
     result_json_path = output_dir / f"{prefix}_pipeline_results.json"
     save_json(results, result_json_path)
+
+    print("\nUncertainty Summary")
+    print("-" * 40)
+    for key, value in uncertainty_bundle["uncertainty_summary"].items():
+        print(f"{key}: {value:.6f}")
 
     print(f"\nPipeline outputs saved in: {output_dir}")
     print(f"Pipeline JSON saved: {result_json_path}")
