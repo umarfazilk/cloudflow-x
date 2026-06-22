@@ -40,6 +40,17 @@ def load_json(path):
         return json.load(file)
 
 
+def file_status(path):
+    """Return a clean status string for a file."""
+    path = Path(path)
+
+    if path.exists():
+        size_kb = path.stat().st_size / 1024
+        return f"✅ Exists — {size_kb:.2f} KB"
+
+    return "❌ Missing"
+
+
 def show_image_card(title, image_path, caption=None):
     """Display one image card."""
     image = load_image(image_path)
@@ -54,7 +65,7 @@ def show_image_card(title, image_path, caption=None):
 
 
 def load_metrics_dataframe():
-    """Load M6 metrics table."""
+    """Load M6/M9 metrics table."""
     csv_path = REPORT_DIR / "m6_metrics_table.csv"
 
     if csv_path.exists():
@@ -79,7 +90,7 @@ def load_metrics_dataframe():
 def dashboard_header():
     st.title("🛰️ CloudFlow-X")
     st.markdown(
-        "### Uncertainty-Guided Satellite Frame Interpolation for INSAT Thermal Infrared Imagery"
+        "### Satellite Frame Interpolation using Optical Flow, RIFE, NetCDF Output and Scientific Metrics"
     )
 
     st.info(
@@ -118,7 +129,7 @@ Output:
         language="text",
     )
 
-    st.markdown("## Current Pipeline")
+    st.markdown("## Current Implemented Pipeline")
 
     st.code(
         """
@@ -130,23 +141,54 @@ M4  Satellite frame preprocessing
 M5  Linear + optical-flow interpolation pipeline
 M6  Evaluation metrics and report generator
 M7  Streamlit dashboard
+M8  NetCDF output writer
+M9  RIFE deep learning interpolation integration
         """,
         language="text",
     )
 
+    st.markdown("## Current Interpolation Methods")
+
+    col1, col2, col3 = st.columns(3)
+
+    with col1:
+        st.markdown("### Linear")
+        st.write(
+            "Simple average between two frames. Useful as a basic baseline, "
+            "but may blur moving clouds."
+        )
+
+    with col2:
+        st.markdown("### Optical Flow")
+        st.write(
+            "Estimates cloud motion and warps frames toward the middle time. "
+            "Good for structure and motion explanation."
+        )
+
+    with col3:
+        st.markdown("### RIFE")
+        st.write(
+            "Deep learning frame interpolation model. Useful for stronger image interpolation, "
+            "but must be validated carefully for satellite thermal imagery."
+        )
+
     st.markdown("## Final Planned System")
 
     st.write(
-        "The final version will include real satellite data reading, NetCDF output, "
-        "RIFE-based deep interpolation, uncertainty maps, adaptive disaster-region interpolation, "
-        "and an INSAT TIR demo."
+        "The final version will include real satellite validation, uncertainty maps, "
+        "adaptive disaster-region interpolation, INSAT application, final report and demo video."
     )
 
 
 def page_frame_viewer():
     st.title("Frame Viewer")
 
-    st.write("This page shows the input frames, ground truth middle frame, and generated outputs.")
+    st.write(
+        "This page shows the input frames, ground truth middle frame, and generated outputs "
+        "from Linear, Optical Flow and RIFE interpolation."
+    )
+
+    st.markdown("## Input and Ground Truth Frames")
 
     col1, col2, col3 = st.columns(3)
 
@@ -173,7 +215,9 @@ def page_frame_viewer():
 
     st.divider()
 
-    col4, col5 = st.columns(2)
+    st.markdown("## Generated Intermediate Frames")
+
+    col4, col5, col6 = st.columns(3)
 
     with col4:
         show_image_card(
@@ -189,6 +233,13 @@ def page_frame_viewer():
             "Motion-aware interpolation output",
         )
 
+    with col6:
+        show_image_card(
+            "RIFE Deep Interpolation Output",
+            OUTPUT_DIR / "m5_synthetic_rife_mid.png",
+            "Deep learning interpolation output",
+        )
+
 
 def page_error_motion():
     st.title("Error Heatmaps and Motion Map")
@@ -198,7 +249,9 @@ def page_error_motion():
         "The motion magnitude map shows regions where optical flow detected movement."
     )
 
-    col1, col2 = st.columns(2)
+    st.markdown("## Error Heatmaps")
+
+    col1, col2, col3 = st.columns(3)
 
     with col1:
         show_image_card(
@@ -214,12 +267,26 @@ def page_error_motion():
             "Difference between optical-flow output and ground truth",
         )
 
+    with col3:
+        show_image_card(
+            "RIFE Error Heatmap",
+            OUTPUT_DIR / "m5_synthetic_rife_error_heatmap.png",
+            "Difference between RIFE output and ground truth",
+        )
+
     st.divider()
 
+    st.markdown("## Motion Magnitude Map")
+
     show_image_card(
-        "Motion Magnitude Map",
+        "Optical Flow Motion Magnitude",
         OUTPUT_DIR / "m5_synthetic_motion_magnitude.png",
         "High values indicate stronger estimated cloud motion",
+    )
+
+    st.info(
+        "This motion map will be used later in M10/M11 to build uncertainty maps "
+        "and adaptive high-motion region detection."
     )
 
 
@@ -238,11 +305,16 @@ def page_metrics():
     st.markdown("## Best Method Decision")
 
     if "ssim" in df.columns:
-        best_row = df.sort_values("ssim", ascending=False).iloc[0]
-        st.success(f"Best method based on SSIM: {best_row['method']}")
-    elif "mse" in df.columns:
-        best_row = df.sort_values("mse", ascending=True).iloc[0]
-        st.success(f"Best method based on MSE: {best_row['method']}")
+        best_ssim = df.sort_values("ssim", ascending=False).iloc[0]
+        st.success(f"Best method based on SSIM: {best_ssim['method']}")
+
+    if "psnr" in df.columns:
+        best_psnr = df.sort_values("psnr", ascending=False).iloc[0]
+        st.info(f"Best method based on PSNR: {best_psnr['method']}")
+
+    if "mse" in df.columns:
+        best_mse = df.sort_values("mse", ascending=True).iloc[0]
+        st.info(f"Best method based on MSE: {best_mse['method']}")
 
     st.markdown("## Metric Charts")
 
@@ -274,6 +346,53 @@ def page_metrics():
 - **Gradient Error**: lower is better; checks cloud-edge quality.
 - **Edge SSIM**: higher is better; checks similarity of cloud boundary structures.
         """
+    )
+
+    st.markdown("## Current Interpretation")
+
+    st.write(
+        "In our current synthetic test, RIFE performs strongly in pixel-level error metrics "
+        "such as MSE, RMSE, MAE and PSNR. Optical flow performs better in SSIM and edge-based "
+        "structure metrics. This is useful because it proves why CloudFlow-X compares multiple "
+        "methods instead of blindly trusting one model."
+    )
+
+
+def page_netcdf_outputs():
+    st.title("NetCDF Scientific Output Status")
+
+    st.write(
+        "This page checks whether generated intermediate frames are saved as scientific NetCDF files. "
+        "This is important because satellite workflows need `.nc` or `.h5` style outputs, not only PNG images."
+    )
+
+    netcdf_files = {
+        "Linear NetCDF Output": OUTPUT_DIR / "m5_synthetic_linear_mid.nc",
+        "Optical Flow NetCDF Output": OUTPUT_DIR / "m5_synthetic_optical_flow_mid.nc",
+        "RIFE NetCDF Output": OUTPUT_DIR / "m5_synthetic_rife_mid.nc",
+    }
+
+    rows = []
+
+    for name, path in netcdf_files.items():
+        rows.append(
+            {
+                "output": name,
+                "path": str(path),
+                "status": file_status(path),
+            }
+        )
+
+    df = pd.DataFrame(rows)
+
+    st.dataframe(df, use_container_width=True)
+
+    st.markdown("## Why NetCDF Output Matters")
+
+    st.write(
+        "PNG files are useful for humans to view. NetCDF files are useful for scientific satellite systems. "
+        "By saving the generated intermediate frame as NetCDF, CloudFlow-X becomes closer to an operational "
+        "satellite data workflow."
     )
 
 
@@ -320,8 +439,16 @@ M13 Report, demo video, and submission
     st.write(
         "CloudFlow-X is not only a generic video interpolation project. "
         "It is designed for scientific satellite thermal infrared imagery, "
-        "with NetCDF/HDF5 support, motion-aware interpolation, error maps, "
-        "uncertainty estimation, adaptive ROI detection, and final INSAT application."
+        "with NetCDF/HDF5 support, motion-aware interpolation, RIFE deep interpolation, "
+        "error maps, uncertainty estimation, adaptive ROI detection, and final INSAT application."
+    )
+
+    st.markdown("## Current Strategic Position")
+
+    st.success(
+        "The system now has a complete working baseline + deep learning interpolation pipeline. "
+        "The next winning differentiators are uncertainty maps, adaptive high-motion ROI, "
+        "and real GOES/INSAT validation."
     )
 
 
@@ -335,6 +462,7 @@ def main():
             "Frame Viewer",
             "Error + Motion",
             "Metrics",
+            "NetCDF Outputs",
             "Pipeline JSON",
             "Final Roadmap",
         ],
@@ -343,8 +471,13 @@ def main():
     st.sidebar.divider()
 
     st.sidebar.markdown("### Current Progress")
-    st.sidebar.progress(70)
-    st.sidebar.write("M7 Dashboard in progress")
+    st.sidebar.progress(86)
+    st.sidebar.write("M9 RIFE integrated")
+
+    st.sidebar.markdown("### Current Methods")
+    st.sidebar.write("✅ Linear")
+    st.sidebar.write("✅ Optical Flow")
+    st.sidebar.write("✅ RIFE Deep Interpolation")
 
     st.sidebar.markdown("### Local Paths")
     st.sidebar.code(f"Outputs: {OUTPUT_DIR}", language="text")
@@ -358,6 +491,8 @@ def main():
         page_error_motion()
     elif page == "Metrics":
         page_metrics()
+    elif page == "NetCDF Outputs":
+        page_netcdf_outputs()
     elif page == "Pipeline JSON":
         page_pipeline_results()
     elif page == "Final Roadmap":
