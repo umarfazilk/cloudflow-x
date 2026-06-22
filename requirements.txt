@@ -14,3 +14,4 @@ plotly
 tqdm
 pyyaml
 s3fs
+tabulate

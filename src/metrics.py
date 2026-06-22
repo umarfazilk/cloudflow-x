@@ -7,8 +7,19 @@ def calculate_mse(prediction, ground_truth):
     """Mean Squared Error. Lower is better."""
     prediction = np.asarray(prediction, dtype=np.float32)
     ground_truth = np.asarray(ground_truth, dtype=np.float32)
-
     return float(np.mean((prediction - ground_truth) ** 2))
+
+
+def calculate_rmse(prediction, ground_truth):
+    """Root Mean Squared Error. Lower is better."""
+    return float(np.sqrt(calculate_mse(prediction, ground_truth)))
+
+
+def calculate_mae(prediction, ground_truth):
+    """Mean Absolute Error. Lower is better."""
+    prediction = np.asarray(prediction, dtype=np.float32)
+    ground_truth = np.asarray(ground_truth, dtype=np.float32)
+    return float(np.mean(np.abs(prediction - ground_truth)))
 
 
 def calculate_psnr(prediction, ground_truth):
@@ -56,13 +67,33 @@ def calculate_gradient_error(prediction, ground_truth):
     """
     Edge/gradient error.
 
-    This is useful for satellite clouds because cloud boundaries
-    are important in storms, cyclones, and fast-moving weather systems.
+    Useful for satellite imagery because cloud boundaries matter in
+    cyclones, thunderstorms and fast-moving cloud systems.
+    Lower is better.
     """
     pred_grad = gradient_magnitude(prediction)
     gt_grad = gradient_magnitude(ground_truth)
 
     return float(np.mean(np.abs(pred_grad - gt_grad)))
+
+
+def calculate_edge_ssim(prediction, ground_truth):
+    """
+    SSIM applied on Sobel edge maps.
+
+    This checks whether cloud boundaries are preserved.
+    Higher is better.
+    """
+    pred_edges = gradient_magnitude(prediction)
+    gt_edges = gradient_magnitude(ground_truth)
+
+    data_range = float(np.max(gt_edges) - np.min(gt_edges))
+
+    if data_range == 0:
+        data_range = 1.0
+
+    score = ssim(gt_edges, pred_edges, data_range=data_range)
+    return float(score)
 
 
 def absolute_error_map(prediction, ground_truth):
@@ -74,10 +105,13 @@ def absolute_error_map(prediction, ground_truth):
 
 
 def calculate_all_metrics(prediction, ground_truth):
-    """Calculate all metrics used in our M2 demo."""
+    """Calculate all M6 evaluation metrics."""
     return {
         "mse": calculate_mse(prediction, ground_truth),
+        "rmse": calculate_rmse(prediction, ground_truth),
+        "mae": calculate_mae(prediction, ground_truth),
         "psnr": calculate_psnr(prediction, ground_truth),
         "ssim": calculate_ssim(prediction, ground_truth),
         "gradient_error": calculate_gradient_error(prediction, ground_truth),
+        "edge_ssim": calculate_edge_ssim(prediction, ground_truth),
     }
