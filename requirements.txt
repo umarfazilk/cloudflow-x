@@ -1,0 +1,16 @@
+﻿numpy
+pandas
+xarray
+netCDF4
+h5py
+scipy
+scikit-image
+opencv-python
+matplotlib
+pillow
+imageio
+streamlit
+plotly
+tqdm
+pyyaml
+s3fs

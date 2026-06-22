@@ -1,0 +1,52 @@
+﻿# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.ipynb_checkpoints/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment / secrets
+.env
+config/secrets.json
+
+# Large satellite datasets - do not upload to GitHub
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+data/outputs/*
+!data/outputs/.gitkeep
+
+# Large scientific files
+*.nc
+*.h5
+*.hdf5
+*.tif
+*.tiff
+
+# Model weights
+*.pt
+*.pth
+*.ckpt
+*.onnx
+models/weights/*
+!models/weights/.gitkeep
+
+# Generated reports / videos
+reports/generated/
+*.mp4
+*.avi
+*.gif
+
+# System files
+.DS_Store
+Thumbs.db
+
+# IDE files
+.vscode/
+.idea/
