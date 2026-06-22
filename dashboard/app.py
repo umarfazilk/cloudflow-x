@@ -87,10 +87,16 @@ def load_metrics_dataframe():
     return pd.DataFrame(rows)
 
 
+def load_pipeline_results():
+    """Load main pipeline result JSON."""
+    results_path = OUTPUT_DIR / "m5_synthetic_pipeline_results.json"
+    return load_json(results_path)
+
+
 def dashboard_header():
     st.title("🛰️ CloudFlow-X")
     st.markdown(
-        "### Satellite Frame Interpolation using Optical Flow, RIFE, NetCDF Output and Scientific Metrics"
+        "### Satellite Frame Interpolation using Optical Flow, RIFE, NetCDF Output, Metrics and Uncertainty Maps"
     )
 
     st.info(
@@ -114,7 +120,7 @@ def page_overview():
 
     st.write(
         "Given two consecutive thermal infrared satellite frames, CloudFlow-X generates "
-        "a scientifically meaningful intermediate frame."
+        "a scientifically meaningful intermediate frame and also highlights where the output may be uncertain."
     )
 
     st.code(
@@ -125,6 +131,11 @@ Input:
 
 Output:
   Generated intermediate frame at tmid
+  Metrics
+  Error heatmaps
+  NetCDF output
+  Uncertainty heatmap
+  Confidence map
         """,
         language="text",
     )
@@ -143,6 +154,7 @@ M6  Evaluation metrics and report generator
 M7  Streamlit dashboard
 M8  NetCDF output writer
 M9  RIFE deep learning interpolation integration
+M10 Uncertainty and confidence maps
         """,
         language="text",
     )
@@ -172,11 +184,12 @@ M9  RIFE deep learning interpolation integration
             "but must be validated carefully for satellite thermal imagery."
         )
 
-    st.markdown("## Final Planned System")
+    st.markdown("## Why Uncertainty Matters")
 
     st.write(
-        "The final version will include real satellite validation, uncertainty maps, "
-        "adaptive disaster-region interpolation, INSAT application, final report and demo video."
+        "Frame interpolation can be risky in high-motion weather regions, sharp cloud edges, "
+        "cloud growth, cloud dissipation, cyclones and convective storms. "
+        "CloudFlow-X therefore does not blindly trust one output. It produces confidence and uncertainty maps."
     )
 
 
@@ -285,8 +298,123 @@ def page_error_motion():
     )
 
     st.info(
-        "This motion map will be used later in M10/M11 to build uncertainty maps "
-        "and adaptive high-motion region detection."
+        "This motion map is one input for uncertainty estimation and adaptive high-motion region detection."
+    )
+
+
+def page_uncertainty():
+    st.title("Uncertainty and Confidence Maps")
+
+    st.write(
+        "This page shows where CloudFlow-X believes the generated frame may be risky or reliable. "
+        "This is a major differentiator compared to simple frame interpolation."
+    )
+
+    results = load_pipeline_results()
+
+    st.markdown("## Final Uncertainty and Confidence")
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        show_image_card(
+            "Final Uncertainty Heatmap",
+            OUTPUT_DIR / "m5_synthetic_uncertainty_heatmap.png",
+            "Brighter/hotter regions indicate higher interpolation risk",
+        )
+
+    with col2:
+        show_image_card(
+            "Confidence Map",
+            OUTPUT_DIR / "m5_synthetic_confidence_map.png",
+            "Brighter regions indicate higher confidence",
+        )
+
+    st.divider()
+
+    st.markdown("## Components Used to Build Uncertainty")
+
+    col3, col4 = st.columns(2)
+
+    with col3:
+        show_image_card(
+            "Model Disagreement Map",
+            OUTPUT_DIR / "m5_synthetic_model_disagreement.png",
+            "High values mean Linear, Optical Flow and RIFE disagree",
+        )
+
+    with col4:
+        show_image_card(
+            "Motion Uncertainty Map",
+            OUTPUT_DIR / "m5_synthetic_motion_uncertainty.png",
+            "High values mean stronger motion and higher interpolation risk",
+        )
+
+    col5, col6 = st.columns(2)
+
+    with col5:
+        show_image_card(
+            "Edge Uncertainty Map",
+            OUTPUT_DIR / "m5_synthetic_edge_uncertainty.png",
+            "High values mean sharp or complex cloud boundaries",
+        )
+
+    with col6:
+        show_image_card(
+            "Temporal Change Uncertainty Map",
+            OUTPUT_DIR / "m5_synthetic_temporal_change_uncertainty.png",
+            "High values mean strong change between t0 and t1",
+        )
+
+    st.divider()
+
+    st.markdown("## Uncertainty Summary")
+
+    if results is None or "uncertainty_summary" not in results:
+        st.warning("Uncertainty summary missing. Run `python main.py` first.")
+        return
+
+    summary = results["uncertainty_summary"]
+
+    col7, col8, col9 = st.columns(3)
+
+    with col7:
+        st.metric(
+            "Mean Uncertainty",
+            f"{summary.get('uncertainty_mean', 0):.3f}",
+        )
+
+    with col8:
+        st.metric(
+            "Mean Confidence",
+            f"{summary.get('confidence_mean', 0):.3f}",
+        )
+
+    with col9:
+        st.metric(
+            "High Uncertainty Area",
+            f"{summary.get('high_uncertainty_percentage', 0):.2f}%",
+        )
+
+    summary_df = pd.DataFrame(
+        [
+            {"metric": key, "value": value}
+            for key, value in summary.items()
+        ]
+    )
+
+    st.dataframe(summary_df, use_container_width=True)
+
+    st.markdown("## Interpretation")
+
+    st.success(
+        "A low high-uncertainty percentage means most of the generated frame is stable. "
+        "The high-risk areas can be shown to users instead of blindly trusting the interpolated image."
+    )
+
+    st.write(
+        "This supports operational trust: during cyclone, thunderstorm, fire smoke or rapid cloud movement, "
+        "the system can highlight regions where interpolation should be treated carefully."
     )
 
 
@@ -353,8 +481,7 @@ def page_metrics():
     st.write(
         "In our current synthetic test, RIFE performs strongly in pixel-level error metrics "
         "such as MSE, RMSE, MAE and PSNR. Optical flow performs better in SSIM and edge-based "
-        "structure metrics. This is useful because it proves why CloudFlow-X compares multiple "
-        "methods instead of blindly trusting one model."
+        "structure metrics. This proves why CloudFlow-X compares multiple methods instead of blindly trusting one model."
     )
 
 
@@ -446,9 +573,9 @@ M13 Report, demo video, and submission
     st.markdown("## Current Strategic Position")
 
     st.success(
-        "The system now has a complete working baseline + deep learning interpolation pipeline. "
-        "The next winning differentiators are uncertainty maps, adaptive high-motion ROI, "
-        "and real GOES/INSAT validation."
+        "The system now has a complete working baseline + deep learning interpolation pipeline "
+        "with uncertainty and confidence mapping. The next winning differentiators are adaptive "
+        "high-motion ROI and real GOES/INSAT validation."
     )
 
 
@@ -461,6 +588,7 @@ def main():
             "Overview",
             "Frame Viewer",
             "Error + Motion",
+            "Uncertainty",
             "Metrics",
             "NetCDF Outputs",
             "Pipeline JSON",
@@ -471,13 +599,15 @@ def main():
     st.sidebar.divider()
 
     st.sidebar.markdown("### Current Progress")
-    st.sidebar.progress(86)
-    st.sidebar.write("M9 RIFE integrated")
+    st.sidebar.progress(90)
+    st.sidebar.write("M10 uncertainty maps integrated")
 
     st.sidebar.markdown("### Current Methods")
     st.sidebar.write("✅ Linear")
     st.sidebar.write("✅ Optical Flow")
     st.sidebar.write("✅ RIFE Deep Interpolation")
+    st.sidebar.write("✅ Uncertainty Heatmap")
+    st.sidebar.write("✅ Confidence Map")
 
     st.sidebar.markdown("### Local Paths")
     st.sidebar.code(f"Outputs: {OUTPUT_DIR}", language="text")
@@ -489,6 +619,8 @@ def main():
         page_frame_viewer()
     elif page == "Error + Motion":
         page_error_motion()
+    elif page == "Uncertainty":
+        page_uncertainty()
     elif page == "Metrics":
         page_metrics()
     elif page == "NetCDF Outputs":
