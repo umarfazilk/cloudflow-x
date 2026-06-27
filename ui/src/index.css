@@ -1,0 +1,94 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body, #root {
+  height: 100%;
+}
+
+body {
+  background-color: #f6f7f9;
+  color: #171a22;
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #d4d8de transparent;
+}
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-thumb { background-color: #d4d8de; border-radius: 6px; }
+
+@layer components {
+  .label-eyebrow {
+    font-family: "Inter", ui-sans-serif, sans-serif;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #6b7280;
+  }
+
+  .data-mono {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+  }
+
+  .focus-ring:focus-visible {
+    outline: 2px solid #3a5a85;
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  /* Status chip variants — flat, muted, no glow */
+  .chip-success { background: #eef7f1; color: #2f7549; border: 1px solid #dcefe2; }
+  .chip-warning { background: #fbf3e8; color: #9a6a1f; border: 1px solid #f5e6cc; }
+  .chip-info    { background: #eef2f8; color: #2c4768; border: 1px solid #dde5f1; }
+  .chip-accent2 { background: #f0eef9; color: #574a92; border: 1px solid #dfdaf0; }
+  .chip-neutral { background: #f3f4f6; color: #4b5563; border: 1px solid #e4e7ec; }
+
+  /* Card surface */
+  .surface-card {
+    background: #ffffff;
+    border: 1px solid #e4e7ec;
+    border-radius: 10px;
+  }
+
+  /* Upload dropzone */
+  .upload-zone {
+    border: 1.5px dashed #cdd3da;
+    border-radius: 10px;
+    background: #fafbfc;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+  }
+  .upload-zone:hover, .upload-zone.active {
+    border-color: #3a5a85;
+    background: #f3f6fa;
+  }
+  .upload-zone.has-file {
+    border-color: #9bc4ab;
+    background: #f3f9f5;
+    border-style: solid;
+  }
+
+  /* Nav active state */
+  .nav-active {
+    background: #eef2f8;
+    color: #21364f;
+    border-left: 2px solid #2c4768;
+  }
+  .nav-inactive {
+    color: #6b7280;
+    border-left: 2px solid transparent;
+  }
+  .nav-inactive:hover {
+    background: #f3f4f6;
+    color: #3c4250;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+}

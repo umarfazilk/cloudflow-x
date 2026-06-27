@@ -54,3 +54,39 @@ Thumbs.db
 # IDE files
 .vscode/
 .idea/
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Node / React
+ui/node_modules/
+ui/dist/
+ui/build/
+ui/.vite/
+
+# Raw satellite data and generated outputs
+data/raw/
+data/outputs/
+
+# External model repos / weights
+external/
+
+# Local backups and temporary folders
+ui_backup*/
+ui_rejected*/
+_dashboard_export/
+_ui_processing_export/
+*.zip
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Logs
+*.log
