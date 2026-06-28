@@ -1,9 +1,8 @@
-import React, { useState } from "react";
+﻿import React, { useMemo, useState } from "react";
 import PageContainer from "../components/PageContainer.jsx";
 import { BarChart2 } from "lucide-react";
 import { useProcessing } from "../context/ProcessingContext.jsx";
 
-/* ── static fallback shown when no processing result ── */
 function EmptyState() {
   return (
     <div className="surface-card flex flex-col items-center justify-center gap-3 px-6 py-16 text-center border-dashed">
@@ -19,172 +18,358 @@ function EmptyState() {
 }
 
 const METHOD_META = [
-  { key: "linear_interpolation",       name: "Linear Interpolation",       short: "Linear",      badge: "BASELINE", badgeClass: "chip-neutral",  barColor: "#3a5a85" },
-  { key: "optical_flow_interpolation", name: "Optical Flow Interpolation", short: "Optical Flow",badge: "BEST",     badgeClass: "chip-success",  barColor: "#2f7549" },
-  { key: "rife_deep_interpolation",    name: "RIFE Deep Interpolation",    short: "RIFE",         badge: "2ND",      badgeClass: "chip-accent2",  barColor: "#574a92" },
+  {
+    key: "linear_interpolation",
+    name: "Linear Interpolation",
+    short: "Linear",
+    badge: "BASELINE",
+    badgeClass: "chip-neutral",
+    barColor: "#3a5a85",
+  },
+  {
+    key: "optical_flow_interpolation",
+    name: "Optical Flow Interpolation",
+    short: "Optical Flow",
+    badge: "BEST",
+    badgeClass: "chip-success",
+    barColor: "#2f7549",
+  },
+  {
+    key: "rife_deep_interpolation",
+    name: "RIFE Deep Interpolation",
+    short: "RIFE",
+    badge: "DEEP MODEL",
+    badgeClass: "chip-accent2",
+    barColor: "#574a92",
+  },
 ];
 
 const PARAM_OPTIONS = [
-  { key: "mse",     label: "MSE",       direction: "lower", digits: 6 },
-  { key: "rmse",    label: "RMSE",      direction: "lower", digits: 6 },
-  { key: "mae",     label: "MAE",       direction: "lower", digits: 6 },
-  { key: "psnr_db", label: "PSNR (dB)", direction: "higher", digits: 3 },
+  {
+    key: "mse",
+    label: "MSE",
+    fullLabel: "Mean Squared Error",
+    direction: "lower",
+    digits: 6,
+  },
+  {
+    key: "rmse",
+    label: "RMSE",
+    fullLabel: "Root Mean Squared Error",
+    direction: "lower",
+    digits: 6,
+  },
+  {
+    key: "mae",
+    label: "MAE",
+    fullLabel: "Mean Absolute Error",
+    direction: "lower",
+    digits: 6,
+  },
+  {
+    key: "psnr_db",
+    label: "PSNR",
+    fullLabel: "Peak Signal-to-Noise Ratio",
+    direction: "higher",
+    digits: 3,
+    suffix: " dB",
+  },
 ];
+
+function methodTitle(key) {
+  return key
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function formatNumber(value, digits = 6, suffix = "") {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return "-";
+  return `${num.toFixed(digits)}${suffix}`;
+}
 
 function MetricsTable({ metrics, bestMethod }) {
   return (
-    <div className="overflow-hidden rounded-card border border-line">
-      <table className="w-full border-collapse text-left">
-        <thead>
-          <tr className="bg-paper border-b border-line">
-            {["Method", "MSE", "RMSE", "MAE", "PSNR (dB)", "Rank"].map((h) => (
-              <th key={h} className="px-4 py-3 text-[0.68rem] font-semibold uppercase tracking-wide text-ink-500">{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {METHOD_META.map((m) => {
-            const vals = metrics[m.key] ?? {};
-            const isBest = m.key === bestMethod;
-            return (
-              <tr key={m.key} className={`border-t border-line2 ${isBest ? "bg-success-50" : "bg-surface"}`}>
-                <td className="px-4 py-2.5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[0.8rem] font-medium text-ink-900">{m.name}</span>
-                    <span className={`rounded px-1.5 py-0.5 text-[0.58rem] font-semibold ${m.badgeClass}`}>{m.badge}</span>
-                  </div>
-                </td>
-                <td className="px-4 py-2.5 data-mono text-[0.76rem] text-ink-700">{vals.mse?.toFixed(6) ?? "—"}</td>
-                <td className="px-4 py-2.5 data-mono text-[0.76rem] text-ink-700">{vals.rmse?.toFixed(6) ?? "—"}</td>
-                <td className="px-4 py-2.5 data-mono text-[0.76rem] text-ink-700">{vals.mae?.toFixed(6) ?? "—"}</td>
-                <td className={`px-4 py-2.5 data-mono text-[0.76rem] font-semibold ${isBest ? "text-success-600" : "text-ink-700"}`}>
-                  {vals.psnr_db?.toFixed(3) ?? "—"}
-                </td>
-                <td className="px-4 py-2.5">
-                  <span className={`rounded px-2 py-0.5 text-[0.6rem] font-semibold ${m.badgeClass}`}>{m.badge}</span>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+    <div className="surface-card overflow-hidden shadow-card">
+      <div className="border-b border-line bg-paper px-5 py-3">
+        <p className="label-eyebrow text-ink-400">Metrics Table - All Methods</p>
+        <p className="mt-1 text-[0.76rem] text-ink-500">
+          All methods are compared against the actual tmid ground-truth frame.
+        </p>
+      </div>
+
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[760px] border-collapse text-left">
+          <thead>
+            <tr className="bg-paper border-b border-line">
+              {["Method", "MSE", "RMSE", "MAE", "PSNR (dB)", "Status"].map((h) => (
+                <th
+                  key={h}
+                  className="px-4 py-3 text-[0.68rem] font-semibold uppercase tracking-wide text-ink-500"
+                >
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+
+          <tbody>
+            {METHOD_META.map((m) => {
+              const vals = metrics[m.key] ?? {};
+              const isBest = m.key === bestMethod;
+
+              return (
+                <tr
+                  key={m.key}
+                  className={`border-t border-line2 ${isBest ? "bg-success-50" : "bg-surface"}`}
+                >
+                  <td className="px-4 py-2.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[0.8rem] font-medium text-ink-900">{m.name}</span>
+                      <span className={`rounded px-1.5 py-0.5 text-[0.58rem] font-semibold ${m.badgeClass}`}>
+                        {m.badge}
+                      </span>
+                    </div>
+                  </td>
+
+                  <td className="px-4 py-2.5 data-mono text-[0.76rem] text-ink-700">
+                    {formatNumber(vals.mse, 6)}
+                  </td>
+                  <td className="px-4 py-2.5 data-mono text-[0.76rem] text-ink-700">
+                    {formatNumber(vals.rmse, 6)}
+                  </td>
+                  <td className="px-4 py-2.5 data-mono text-[0.76rem] text-ink-700">
+                    {formatNumber(vals.mae, 6)}
+                  </td>
+                  <td className={`px-4 py-2.5 data-mono text-[0.76rem] font-semibold ${isBest ? "text-success-600" : "text-ink-700"}`}>
+                    {formatNumber(vals.psnr_db, 3)}
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <span className={`rounded px-2 py-0.5 text-[0.6rem] font-semibold ${isBest ? "chip-success" : m.badgeClass}`}>
+                      {isBest ? "BEST" : m.badge}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
 
-function InteractiveBarChart({ metrics }) {
+function VerticalMetricChart({ metrics }) {
   const [selectedParam, setSelectedParam] = useState("psnr_db");
-  const paramMeta = PARAM_OPTIONS.find((p) => p.key === selectedParam) ?? PARAM_OPTIONS[3];
 
-  const values = METHOD_META.map((m) => ({
-    ...m,
-    value: metrics[m.key]?.[selectedParam] ?? 0,
+  const paramMeta =
+    PARAM_OPTIONS.find((option) => option.key === selectedParam) ?? PARAM_OPTIONS[3];
+
+  const values = METHOD_META.map((method) => ({
+    ...method,
+    value: Number(metrics[method.key]?.[selectedParam] ?? 0),
   }));
 
-  // normalize bar width 0–100%
-  const maxVal = Math.max(...values.map((v) => v.value));
-  const minVal = Math.min(...values.map((v) => v.value));
-  const range = maxVal - minVal || 1;
+  const finiteValues = values
+    .map((item) => item.value)
+    .filter((value) => Number.isFinite(value));
 
-  // for "lower is better" metrics, invert the visual bar so best = longest
-  const barPct = (val) => {
+  const rawMax = Math.max(...finiteValues, 0.000001);
+
+  let axisMin = 0;
+  let axisMax = rawMax * 1.12;
+
+  if (selectedParam === "psnr_db") {
+    axisMax = Math.ceil(axisMax / 5) * 5;
+  }
+
+  if (selectedParam !== "psnr_db" && axisMax < 0.001) {
+    axisMax = 0.001;
+  }
+
+  const axisRange = axisMax - axisMin;
+
+  const yTicks = useMemo(() => {
+    return [1, 0.75, 0.5, 0.25, 0].map((ratio) => axisMin + axisRange * ratio);
+  }, [axisMin, axisRange]);
+
+  const bestKey = useMemo(() => {
     if (paramMeta.direction === "lower") {
-      return ((maxVal - val) / range) * 85 + 15;
+      return values.reduce((best, item) => (item.value < best.value ? item : best), values[0]).key;
     }
-    return ((val - minVal) / range) * 85 + 15;
+    return values.reduce((best, item) => (item.value > best.value ? item : best), values[0]).key;
+  }, [values, paramMeta.direction]);
+
+  const valueToHeight = (value) => {
+    const normalized = (value - axisMin) / axisRange;
+    return Math.max(2, Math.min(100, normalized * 100));
   };
 
   return (
     <div className="surface-card px-5 py-4 shadow-card">
-      {/* Param selector */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-        <p className="label-eyebrow text-ink-400">Method Comparison</p>
-        <div className="flex gap-1.5">
-          {PARAM_OPTIONS.map((p) => (
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="label-eyebrow text-ink-400">Metric Bar Chart</p>
+          <p className="mt-1 text-[0.76rem] text-ink-500">
+            Select a metric to compare Linear, Optical Flow, and RIFE using a vertical X-Y bar graph.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {PARAM_OPTIONS.map((option) => (
             <button
-              key={p.key}
-              onClick={() => setSelectedParam(p.key)}
+              key={option.key}
+              onClick={() => setSelectedParam(option.key)}
               className={`rounded-md border px-3 py-1.5 text-[0.72rem] font-semibold transition-colors ${
-                selectedParam === p.key
+                selectedParam === option.key
                   ? "border-brand-300 bg-brand-50 text-brand-700"
                   : "border-line bg-paper text-ink-500 hover:bg-surface"
               }`}
             >
-              {p.label}
+              {option.label}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Bars */}
-      <div className="flex flex-col gap-4">
-        {values.map((m) => (
-          <div key={m.key}>
-            <div className="flex items-center justify-between mb-1.5">
-              <div className="flex items-center gap-2">
-                <span className="text-[0.8rem] font-medium text-ink-900">{m.name}</span>
-                <span className={`rounded px-1.5 py-0.5 text-[0.58rem] font-semibold ${m.badgeClass}`}>{m.badge}</span>
-              </div>
-              <span className="data-mono text-[0.82rem] font-semibold text-ink-700">
-                {m.value.toFixed(paramMeta.digits)}
-                {selectedParam === "psnr_db" ? " dB" : ""}
-              </span>
-            </div>
-            <div className="h-2 rounded-full overflow-hidden bg-line2">
+      <div className="rounded-lg border border-line bg-paper px-4 py-4">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <div>
+            <p className="text-[0.86rem] font-semibold text-ink-900">{paramMeta.fullLabel}</p>
+            <p className="text-[0.72rem] text-ink-500">
+              {paramMeta.direction === "lower"
+                ? "Lower value means closer to actual tmid."
+                : "Higher value means better reconstruction quality."}
+            </p>
+          </div>
+
+          <span className="rounded px-2 py-1 text-[0.62rem] font-semibold chip-info">
+            Y-axis: {paramMeta.label}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-[64px_1fr] gap-3">
+          <div className="relative h-72 border-r border-line pr-2">
+            {yTicks.map((tick, index) => (
               <div
-                className="h-full rounded-full transition-all duration-500"
-                style={{ width: `${barPct(m.value)}%`, backgroundColor: m.barColor }}
-              />
+                key={index}
+                className="absolute right-2 flex items-center gap-1"
+                style={{ top: `${index * 25}%`, transform: "translateY(-50%)" }}
+              >
+                <span className="data-mono text-[0.62rem] text-ink-400">
+                  {formatNumber(tick, selectedParam === "psnr_db" ? 1 : 5)}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <div>
+            <div className="relative h-72 border-b border-line">
+              <div className="absolute inset-0 flex flex-col justify-between">
+                {[0, 1, 2, 3, 4].map((line) => (
+                  <div key={line} className="border-t border-line2" />
+                ))}
+              </div>
+
+              <div className="relative z-10 flex h-full items-end justify-around gap-6 px-4">
+                {values.map((item) => {
+                  const heightPct = valueToHeight(item.value);
+                  const isBest = item.key === bestKey;
+
+                  return (
+                    <div key={item.key} className="flex h-full flex-1 items-end justify-center">
+                      <div className="flex h-full w-full max-w-[120px] flex-col justify-end">
+                        <span className="mb-2 text-center data-mono text-[0.72rem] font-semibold text-ink-800">
+                          {formatNumber(item.value, paramMeta.digits, paramMeta.suffix ?? "")}
+                        </span>
+
+                        <div
+                          className="mx-auto w-full max-w-[92px] rounded-t-lg transition-all duration-500"
+                          style={{
+                            height: `${heightPct}%`,
+                            backgroundColor: item.barColor,
+                            opacity: isBest ? 1 : 0.72,
+                          }}
+                          title={`${item.name}: ${formatNumber(item.value, paramMeta.digits, paramMeta.suffix ?? "")}`}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-6 px-4 pt-2">
+              {values.map((item) => {
+                const isBest = item.key === bestKey;
+
+                return (
+                  <div key={item.key} className="text-center">
+                    <p className="h-5 text-[0.72rem] font-semibold text-ink-700">{item.short}</p>
+                    <div className="mt-1 h-5">
+                      {isBest ? (
+                        <span className="inline-flex rounded px-1.5 py-0.5 text-[0.55rem] font-semibold chip-success">
+                          BEST
+                        </span>
+                      ) : (
+                        <span className="inline-flex opacity-0 rounded px-1.5 py-0.5 text-[0.55rem] font-semibold">
+                          BEST
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
-        ))}
-      </div>
+        </div>
 
-      <p className="mt-3 text-[0.7rem] text-ink-400">
-        {paramMeta.direction === "lower"
-          ? `${paramMeta.label} — lower is better. Bars show relative advantage (longer = better).`
-          : `${paramMeta.label} — higher is better.`}
-      </p>
+        <p className="mt-3 text-center text-[0.72rem] text-ink-500">
+          X-axis: Interpolation method. Y-axis starts from zero for natural comparison.
+        </p>
+      </div>
     </div>
   );
 }
 
 export default function ScientificEvaluation() {
   const { processingResult } = useProcessing();
+
   const metrics = processingResult?.metrics ?? null;
   const bestMethod = processingResult?.best_method ?? "";
 
   return (
     <PageContainer
-      eyebrow="Scientific Evaluation · Uploaded Triplet"
+      eyebrow="Scientific Evaluation - Uploaded Triplet"
       title="Quantitative Evaluation"
-      description="Validation metrics from the processed 512×512 satellite triplet. All three interpolation methods compared against the real tmid ground truth."
+      description="Validation metrics from the processed 512 x 512 satellite triplet. All methods are compared against the actual tmid ground truth."
     >
       {!metrics ? (
         <EmptyState />
       ) : (
         <>
-          {/* Best method banner */}
           {bestMethod && (
             <div className="surface-card flex flex-wrap items-center gap-4 px-5 py-3.5 border-success-100 bg-success-50">
               <div className="flex items-center gap-2">
                 <div className="h-2 w-2 rounded-full bg-success-500" />
                 <span className="text-[0.8rem] font-semibold text-success-600">
-                  Best Method: {bestMethod.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}
+                  Best Method: {methodTitle(bestMethod)}
                 </span>
               </div>
+
               {metrics[bestMethod] && (
                 <>
                   <div className="flex items-center gap-2">
                     <span className="text-[0.7rem] text-ink-500">PSNR:</span>
                     <span className="data-mono text-[0.78rem] font-semibold text-ink-900">
-                      {metrics[bestMethod].psnr_db?.toFixed(3)} dB
+                      {formatNumber(metrics[bestMethod].psnr_db, 3, " dB")}
                     </span>
                   </div>
+
                   <div className="flex items-center gap-2">
                     <span className="text-[0.7rem] text-ink-500">RMSE:</span>
                     <span className="data-mono text-[0.78rem] font-semibold text-ink-900">
-                      {metrics[bestMethod].rmse?.toFixed(6)}
+                      {formatNumber(metrics[bestMethod].rmse, 6)}
                     </span>
                   </div>
                 </>
@@ -192,23 +377,18 @@ export default function ScientificEvaluation() {
             </div>
           )}
 
-          {/* Metrics table */}
-          <section>
-            <p className="label-eyebrow mb-3 text-ink-400">Metric Table — All Methods</p>
-            <MetricsTable metrics={metrics} bestMethod={bestMethod} />
-          </section>
+          <MetricsTable metrics={metrics} bestMethod={bestMethod} />
 
-          {/* Interactive bar chart */}
-          <InteractiveBarChart metrics={metrics} />
+          <VerticalMetricChart metrics={metrics} />
 
-          {/* Evaluation notes */}
           <section className="surface-card px-5 py-4 shadow-card">
             <p className="label-eyebrow mb-2 text-ink-400">Evaluation Notes</p>
             <ul className="flex flex-col gap-1.5 text-[0.8rem] leading-relaxed text-ink-500 list-disc pl-4">
-              <li>All methods evaluated on the same 512×512 GOES ABI CMI crop from the uploaded triplet.</li>
-              <li>Optical Flow achieves the best PSNR and lowest RMSE on this dataset.</li>
-              <li>RIFE (deep learning) is a close second, showing strong structural fidelity on satellite imagery.</li>
-              <li>Linear interpolation serves as the deterministic baseline reference.</li>
+              <li>All methods are evaluated against the actual tmid ground-truth frame.</li>
+              <li>Lower MSE, RMSE, and MAE indicate a closer generated frame.</li>
+              <li>Higher PSNR indicates better reconstruction quality.</li>
+              <li>Optical Flow is currently selected as the best practical method for this satellite triplet.</li>
+              <li>RIFE remains part of the 512 x 512 deep-learning benchmark, while full-frame RIFE is kept experimental.</li>
             </ul>
           </section>
         </>

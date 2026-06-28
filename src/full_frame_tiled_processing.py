@@ -558,20 +558,20 @@ def main():
     )
 
     print("\nSaving preview PNG files...")
-    save_gray_png(t0_norm, OUTPUT_DIR / "full_frame_input_t0.png")
-    save_gray_png(tmid_norm, OUTPUT_DIR / "full_frame_ground_truth_tmid.png")
-    save_gray_png(t1_norm, OUTPUT_DIR / "full_frame_input_t1.png")
-    save_gray_png(linear_mid, OUTPUT_DIR / "full_frame_linear_output.png")
-    save_gray_png(optical_mid, OUTPUT_DIR / "full_frame_optical_flow_output.png")
+    save_gray_png(t0_norm, OUTPUT_DIR / "fullframe_input_t0.png")
+    save_gray_png(tmid_norm, OUTPUT_DIR / "full_frame_actual_tmid.png")
+    save_gray_png(t1_norm, OUTPUT_DIR / "fullframe_input_t1.png")
+    save_gray_png(linear_mid, OUTPUT_DIR / "fullframe_linear_output.png")
+    save_gray_png(optical_mid, OUTPUT_DIR / "fullframe_optical_flow_output.png")
 
-    save_heatmap_png(np.abs(linear_mid - tmid_norm), OUTPUT_DIR / "full_frame_linear_error_heatmap.png")
-    save_heatmap_png(np.abs(optical_mid - tmid_norm), OUTPUT_DIR / "full_frame_optical_flow_error_heatmap.png")
-    save_heatmap_png(uncertainty_norm, OUTPUT_DIR / "full_frame_uncertainty_heatmap.png")
-    save_heatmap_png(confidence, OUTPUT_DIR / "full_frame_confidence_map.png")
-    save_mask_png(adaptive_roi_mask, OUTPUT_DIR / "full_frame_adaptive_roi_mask.png")
+    save_heatmap_png(np.abs(linear_mid - tmid_norm), OUTPUT_DIR / "full_frame_linear_error.png")
+    save_heatmap_png(np.abs(optical_mid - tmid_norm), OUTPUT_DIR / "full_frame_optical_flow_error.png")
+    save_heatmap_png(uncertainty_norm, OUTPUT_DIR / "full_frame_uncertainty_map.png")
+    save_heatmap_png(confidence, OUTPUT_DIR / "fullframe_confidence_map.png")
+    save_mask_png(adaptive_roi_mask, OUTPUT_DIR / "full_frame_roi_mask.png")
 
     print("Saving metrics CSV...")
-    metrics_csv = OUTPUT_DIR / "cloudflowx_full_frame_tiled_metrics.csv"
+    metrics_csv = OUTPUT_DIR / "ff_metrics.csv"
     export_metrics_csv(metrics, metrics_csv)
 
     elapsed_seconds = time.time() - start_time
@@ -607,18 +607,18 @@ def main():
         "uncertainty_summary": uncertainty_summary,
         "elapsed_seconds": float(elapsed_seconds),
         "dashboard_urls": {
-            "input_t0": "/results/full_frame_tiled_latest/full_frame_input_t0.png",
-            "ground_truth_tmid": "/results/full_frame_tiled_latest/full_frame_ground_truth_tmid.png",
-            "input_t1": "/results/full_frame_tiled_latest/full_frame_input_t1.png",
-            "linear_output": "/results/full_frame_tiled_latest/full_frame_linear_output.png",
-            "optical_flow_output": "/results/full_frame_tiled_latest/full_frame_optical_flow_output.png",
-            "linear_error_heatmap": "/results/full_frame_tiled_latest/full_frame_linear_error_heatmap.png",
-            "optical_flow_error_heatmap": "/results/full_frame_tiled_latest/full_frame_optical_flow_error_heatmap.png",
-            "uncertainty_heatmap": "/results/full_frame_tiled_latest/full_frame_uncertainty_heatmap.png",
-            "confidence_map": "/results/full_frame_tiled_latest/full_frame_confidence_map.png",
-            "adaptive_roi_mask": "/results/full_frame_tiled_latest/full_frame_adaptive_roi_mask.png",
-            "metrics_csv": "/results/full_frame_tiled_latest/cloudflowx_full_frame_tiled_metrics.csv",
-            "summary_json": "/results/full_frame_tiled_latest/cloudflowx_full_frame_tiled_summary.json",
+            "input_t0": "/results/full_frame_tiled_latest/fullframe_input_t0.png",
+            "ground_truth_tmid": "/results/full_frame_tiled_latest/full_frame_actual_tmid.png",
+            "input_t1": "/results/full_frame_tiled_latest/fullframe_input_t1.png",
+            "linear_output": "/results/full_frame_tiled_latest/fullframe_linear_output.png",
+            "optical_flow_output": "/results/full_frame_tiled_latest/fullframe_optical_flow_output.png",
+            "linear_error_heatmap": "/results/full_frame_tiled_latest/full_frame_linear_error.png",
+            "optical_flow_error_heatmap": "/results/full_frame_tiled_latest/full_frame_optical_flow_error.png",
+            "uncertainty_heatmap": "/results/full_frame_tiled_latest/full_frame_uncertainty_map.png",
+            "confidence_map": "/results/full_frame_tiled_latest/fullframe_confidence_map.png",
+            "adaptive_roi_mask": "/results/full_frame_tiled_latest/full_frame_roi_mask.png",
+            "metrics_csv": "/results/full_frame_tiled_latest/ff_metrics.csv",
+            "summary_json": "/results/full_frame_tiled_latest/ff_summary.json",
         },
         "metadata": {
             "frame_t0": meta_t0,
@@ -627,12 +627,12 @@ def main():
         },
     }
 
-    summary_json = OUTPUT_DIR / "cloudflowx_full_frame_tiled_summary.json"
+    summary_json = OUTPUT_DIR / "ff_summary.json"
     with summary_json.open("w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2, allow_nan=True)
 
     print("Saving HDF5 export...")
-    hdf5_path = OUTPUT_DIR / "cloudflowx_full_frame_tiled_validation.h5"
+    hdf5_path = OUTPUT_DIR / "ff.h5"
 
     export_arrays = {
         "ground_truth_tmid_normalized": tmid_norm,
@@ -653,7 +653,7 @@ def main():
     export_hdf5(hdf5_path, export_arrays, export_metadata)
 
     print("Saving NetCDF export...")
-    netcdf_path = OUTPUT_DIR / "cloudflowx_full_frame_tiled_validation.nc"
+    netcdf_path = OUTPUT_DIR / "ff.nc"
     netcdf_saved = export_netcdf(netcdf_path, export_arrays, export_metadata)
 
     if not netcdf_saved:

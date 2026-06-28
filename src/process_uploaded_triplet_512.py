@@ -281,20 +281,20 @@ def save_mask_png(path, mask):
 
 def save_all_pngs(t0, tmid, t1, linear, optical_flow, rife, uncertainty_bundle):
     save_gray_png(OUTPUT_DIR / "input_t0.png", t0)
-    save_gray_png(OUTPUT_DIR / "ground_truth_tmid.png", tmid)
+    save_gray_png(OUTPUT_DIR / "actual_tmid.png", tmid)
     save_gray_png(OUTPUT_DIR / "input_t1.png", t1)
 
     save_gray_png(OUTPUT_DIR / "linear_output.png", linear)
     save_gray_png(OUTPUT_DIR / "optical_flow_output.png", optical_flow)
     save_gray_png(OUTPUT_DIR / "rife_output.png", rife)
 
-    save_heatmap_png(OUTPUT_DIR / "linear_error_heatmap.png", np.abs(linear - tmid))
-    save_heatmap_png(OUTPUT_DIR / "optical_flow_error_heatmap.png", np.abs(optical_flow - tmid))
-    save_heatmap_png(OUTPUT_DIR / "rife_error_heatmap.png", np.abs(rife - tmid))
+    save_heatmap_png(OUTPUT_DIR / "linear_error.png", np.abs(linear - tmid))
+    save_heatmap_png(OUTPUT_DIR / "optical_flow_error.png", np.abs(optical_flow - tmid))
+    save_heatmap_png(OUTPUT_DIR / "rife_error.png", np.abs(rife - tmid))
 
-    save_heatmap_png(OUTPUT_DIR / "uncertainty_heatmap.png", uncertainty_bundle["uncertainty"])
+    save_heatmap_png(OUTPUT_DIR / "uncertainty_map.png", uncertainty_bundle["uncertainty"])
     save_heatmap_png(OUTPUT_DIR / "confidence_map.png", uncertainty_bundle["confidence"])
-    save_mask_png(OUTPUT_DIR / "adaptive_roi_mask.png", uncertainty_bundle["roi_mask"])
+    save_mask_png(OUTPUT_DIR / "roi_mask.png", uncertainty_bundle["roi_mask"])
 
 
 def save_netcdf(path, t0, tmid, t1, linear, optical_flow, rife, uncertainty_bundle, low, high, metadata, metrics):
@@ -480,7 +480,7 @@ def process_uploaded_triplet_512():
     )
 
     save_netcdf(
-        OUTPUT_DIR / "cloudflowx_uploaded_triplet_512_validation.nc",
+        OUTPUT_DIR / "512_export.nc",
         t0,
         tmid,
         t1,
@@ -495,7 +495,7 @@ def process_uploaded_triplet_512():
     )
 
     save_hdf5(
-        OUTPUT_DIR / "cloudflowx_uploaded_triplet_512_validation.h5",
+        OUTPUT_DIR / "512_export.h5",
         t0,
         tmid,
         t1,
@@ -510,7 +510,7 @@ def process_uploaded_triplet_512():
     )
 
     save_metrics_csv(
-        OUTPUT_DIR / "cloudflowx_uploaded_triplet_512_metrics.csv",
+        OUTPUT_DIR / "512_metrics.csv",
         metrics,
     )
 
@@ -531,22 +531,22 @@ def process_uploaded_triplet_512():
         "dashboard_results_folder": str(DASHBOARD_RESULTS_DIR),
         "dashboard_urls": {
             "input_t0": "/results/uploaded_triplet_latest/input_t0.png",
-            "ground_truth_tmid": "/results/uploaded_triplet_latest/ground_truth_tmid.png",
+            "ground_truth_tmid": "/results/uploaded_triplet_latest/actual_tmid.png",
             "input_t1": "/results/uploaded_triplet_latest/input_t1.png",
             "linear_output": "/results/uploaded_triplet_latest/linear_output.png",
             "optical_flow_output": "/results/uploaded_triplet_latest/optical_flow_output.png",
             "rife_output": "/results/uploaded_triplet_latest/rife_output.png",
-            "uncertainty_heatmap": "/results/uploaded_triplet_latest/uncertainty_heatmap.png",
+            "uncertainty_heatmap": "/results/uploaded_triplet_latest/uncertainty_map.png",
             "confidence_map": "/results/uploaded_triplet_latest/confidence_map.png",
-            "adaptive_roi_mask": "/results/uploaded_triplet_latest/adaptive_roi_mask.png",
-            "netcdf": "/results/uploaded_triplet_latest/cloudflowx_uploaded_triplet_512_validation.nc",
-            "hdf5": "/results/uploaded_triplet_latest/cloudflowx_uploaded_triplet_512_validation.h5",
-            "csv": "/results/uploaded_triplet_latest/cloudflowx_uploaded_triplet_512_metrics.csv",
-            "json": "/results/uploaded_triplet_latest/cloudflowx_uploaded_triplet_512_summary.json",
+            "adaptive_roi_mask": "/results/uploaded_triplet_latest/roi_mask.png",
+            "netcdf": "/results/uploaded_triplet_latest/512_export.nc",
+            "hdf5": "/results/uploaded_triplet_latest/512_export.h5",
+            "csv": "/results/uploaded_triplet_latest/512_metrics.csv",
+            "json": "/results/uploaded_triplet_latest/512_summary.json",
         },
     }
 
-    with open(OUTPUT_DIR / "cloudflowx_uploaded_triplet_512_summary.json", "w", encoding="utf-8") as file:
+    with open(OUTPUT_DIR / "512_summary.json", "w", encoding="utf-8") as file:
         json.dump(summary, file, indent=2)
 
     copy_outputs_to_dashboard()

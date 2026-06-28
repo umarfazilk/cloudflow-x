@@ -1,4 +1,5 @@
-﻿from pathlib import Path
+from fastapi.responses import FileResponse
+from pathlib import Path
 import shutil
 import h5py
 from fastapi import FastAPI, UploadFile, File, HTTPException
@@ -211,6 +212,26 @@ RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
 if not any(getattr(route, "path", None) == "/results" for route in app.routes):
     app.mount("/results", StaticFiles(directory=str(RESULTS_DIR)), name="results")
+@app.get("/download/{result_folder}/{filename}")
+def download_result_file(result_folder: str, filename: str):
+    safe_folder = Path(result_folder).name
+    safe_filename = Path(filename).name
+
+    file_path = RESULTS_DIR / safe_folder / safe_filename
+
+    if not file_path.exists() or not file_path.is_file():
+        raise HTTPException(status_code=404, detail="File not found")
+
+    return FileResponse(
+        path=file_path,
+        filename=safe_filename,
+        media_type="application/octet-stream",
+    )
+
+    
+
+
+app.mount("/results", StaticFiles(directory=str(RESULTS_DIR)), name="results")
 
 @app.post("/api/process-full-frame-tiled")
 def process_full_frame_tiled_endpoint():
