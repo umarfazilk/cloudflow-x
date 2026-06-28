@@ -90,3 +90,8 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Dashboard generated results
+ui/public/results/*
+!ui/public/results/.gitkeep
+
