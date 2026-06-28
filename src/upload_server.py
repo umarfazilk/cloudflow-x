@@ -171,9 +171,11 @@ def latest_upload_status():
 
 import threading
 from src.process_uploaded_triplet_512 import process_uploaded_triplet_512
+from src.full_frame_tiled_processing import main as run_full_frame_tiled_processing
 
 
 PROCESSING_LOCK = threading.Lock()
+FULL_FRAME_PROCESSING_LOCK = threading.Lock()
 
 
 @app.post("/api/process-uploaded-triplet")
@@ -209,4 +211,53 @@ RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
 if not any(getattr(route, "path", None) == "/results" for route in app.routes):
     app.mount("/results", StaticFiles(directory=str(RESULTS_DIR)), name="results")
+
+@app.post("/api/process-full-frame-tiled")
+def process_full_frame_tiled_endpoint():
+    if not FULL_FRAME_PROCESSING_LOCK.acquire(blocking=False):
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": "Full-frame tiled processing is already running.",
+                "suggestion": "Please wait for the current full-frame job to finish before starting another one.",
+            },
+        )
+
+    try:
+        run_full_frame_tiled_processing()
+
+        return {
+            "status": "success",
+            "project": "CloudFlow-X",
+            "mode": "full_frame_tiled_linear_optical_flow",
+            "message": "Full-frame tiled processing completed successfully.",
+            "output_folder": str(PROJECT_ROOT / "data" / "outputs" / "full_frame_tiled_latest"),
+            "dashboard_results_folder": str(PROJECT_ROOT / "ui" / "public" / "results" / "full_frame_tiled_latest"),
+            "dashboard_urls": {
+                "input_t0": "/results/full_frame_tiled_latest/full_frame_input_t0.png",
+                "ground_truth_tmid": "/results/full_frame_tiled_latest/full_frame_ground_truth_tmid.png",
+                "input_t1": "/results/full_frame_tiled_latest/full_frame_input_t1.png",
+                "linear_output": "/results/full_frame_tiled_latest/full_frame_linear_output.png",
+                "optical_flow_output": "/results/full_frame_tiled_latest/full_frame_optical_flow_output.png",
+                "linear_error_heatmap": "/results/full_frame_tiled_latest/full_frame_linear_error_heatmap.png",
+                "optical_flow_error_heatmap": "/results/full_frame_tiled_latest/full_frame_optical_flow_error_heatmap.png",
+                "uncertainty_heatmap": "/results/full_frame_tiled_latest/full_frame_uncertainty_heatmap.png",
+                "confidence_map": "/results/full_frame_tiled_latest/full_frame_confidence_map.png",
+                "adaptive_roi_mask": "/results/full_frame_tiled_latest/full_frame_adaptive_roi_mask.png",
+                "metrics_csv": "/results/full_frame_tiled_latest/cloudflowx_full_frame_tiled_metrics.csv",
+                "summary_json": "/results/full_frame_tiled_latest/cloudflowx_full_frame_tiled_summary.json",
+            },
+        }
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail={
+                "message": "Full-frame tiled processing failed.",
+                "error": str(error),
+            },
+        )
+
+    finally:
+        FULL_FRAME_PROCESSING_LOCK.release()
 
