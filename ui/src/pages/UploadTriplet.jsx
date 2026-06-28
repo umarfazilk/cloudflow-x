@@ -95,6 +95,7 @@ export default function UploadTriplet() {
   const [processing, setProcessing] = useState(false);
   const [processError, setProcessError] = useState(null);
   const [processSuccess, setProcessSuccess] = useState(false);
+  const [processStage, setProcessStage] = useState("");
 
   const { saveResult } = useProcessing();
   const navigate = useNavigate();
@@ -133,20 +134,48 @@ export default function UploadTriplet() {
   };
 
   const handleProcess = async () => {
-    setProcessing(true); setProcessError(null); setProcessSuccess(false);
+    setProcessing(true);
+    setProcessError(null);
+    setProcessSuccess(false);
+    setProcessStage("Running 512?512 benchmark: Linear + Optical Flow + RIFE");
+
     try {
-      const res = await fetch(`${BASE}/api/process-uploaded-triplet`, { method: "POST" });
-      const data = await res.json();
-      if (res.status === 409) {
-        setProcessError("Processing is already running. Please wait.");
+      const cropRes = await fetch(`${BASE}/api/process-uploaded-triplet`, { method: "POST" });
+      const cropData = await cropRes.json();
+
+      if (cropRes.status === 409) {
+        setProcessError("512?512 benchmark processing is already running. Please wait.");
         return;
       }
-      if (!res.ok || data.status !== "success") {
-        setProcessError(data.detail ?? data.message ?? "Processing failed. Check backend logs.");
+
+      if (!cropRes.ok || cropData.status !== "success") {
+        setProcessError(cropData.detail?.message ?? cropData.detail ?? cropData.message ?? "512?512 benchmark processing failed. Check backend logs.");
         return;
       }
-      saveResult(data);
+
+      setProcessStage("Running full-frame tiled processing: 5424?5424 Linear + Optical Flow");
+
+      const fullRes = await fetch(`${BASE}/api/process-full-frame-tiled`, { method: "POST" });
+      const fullData = await fullRes.json();
+
+      if (fullRes.status === 409) {
+        setProcessError("Full-frame tiled processing is already running. Please wait.");
+        return;
+      }
+
+      if (!fullRes.ok || fullData.status !== "success") {
+        setProcessError(fullData.detail?.message ?? fullData.detail ?? fullData.message ?? "Full-frame tiled processing failed. Check backend logs.");
+        return;
+      }
+
+      saveResult({
+        ...cropData,
+        full_frame_result: fullData,
+        cloudflowx_analysis_mode: "benchmark_crop_plus_full_frame",
+      });
+
       setProcessSuccess(true);
+      setProcessStage("");
     } catch {
       setProcessError("Cannot reach backend at http://127.0.0.1:8000. Ensure FastAPI server is running.");
     } finally {
@@ -255,9 +284,9 @@ export default function UploadTriplet() {
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
             <p className="label-eyebrow mb-1 text-ink-400">Processing Pipeline</p>
-            <p className="text-[0.88rem] font-semibold text-ink-900 mb-0.5">Process Uploaded Triplet</p>
+            <p className="text-[0.88rem] font-semibold text-ink-900 mb-0.5">Run CloudFlow-X Analysis</p>
             <p className="text-[0.76rem] text-ink-500 max-w-lg">
-              Runs the full interpolation pipeline on the latest uploaded triplet.
+              Runs the complete hackathon pipeline: 512?512 AI benchmark with RIFE, followed by full-frame 5424?5424 tiled processing.
               Results (images, metrics, downloads) will appear in{" "}
               <span className="font-medium text-ink-700">Data Products</span>,{" "}
               <span className="font-medium text-ink-700">Scientific Evaluation</span>, and{" "}
@@ -331,7 +360,7 @@ export default function UploadTriplet() {
         {/* Workflow steps */}
         {!processSuccess && !processing && (
           <div className="mt-4 flex flex-wrap gap-2">
-            {["Upload Triplet", "Validate CMI/DQF", "Preprocess", "Interpolate", "Evaluate", "Export Products"].map((step, i) => (
+            {["Upload Triplet", "512 Benchmark", "RIFE Validation", "Full-Frame Tiling", "Evaluate", "Export Products"].map((step, i) => (
               <React.Fragment key={step}>
                 <span className={`rounded-md border border-line2 bg-paper px-3 py-1 text-[0.72rem] font-medium ${i === 0 ? "text-brand-600" : "text-ink-500"}`}>
                   {step}
